@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  database:
+    image: postgis/postgis:15-3.3
+    container_name: riverathon_db
+    environment:
+      POSTGRES_DB: riverathon_db
+      POSTGRES_USER: riverathon
+      POSTGRES_PASSWORD: secure_password_123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U riverathon"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - riverathon_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: riverathon_backend
+    environment:
+      DATABASE_URL: postgresql://riverathon:secure_password_123@database:5432/riverathon_db
+      FLASK_ENV: development
+      FLASK_APP: app.py
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - riverathon_network
+
+  seeder:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: riverathon_seeder
+    environment:
+      DATABASE_URL: postgresql://riverathon:secure_password_123@database:5432/riverathon_db
+    depends_on:
+      database:
+        condition: service_healthy
+    command: python seed_data.py
+    networks:
+      - riverathon_network
+    profiles:
+      - setup
+
+volumes:
+  postgres_data:
+
+networks:
+  riverathon_network:
+    driver: bridge

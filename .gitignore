@@ -1,0 +1,25 @@
+# Python
+backend/__pycache__/
+backend/.venv/
+backend/*.pyc
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Virtual envs
+venv/
+.env
+*.env
+
+# IDE
+.vscode/
+.idea/
+
+# Docker noise
+*.log
