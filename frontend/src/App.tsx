@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import React, { memo, useCallback, useMemo, useState } from "react"
 
 type ImpactLevel = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
 
@@ -121,7 +121,7 @@ const INFRA_TYPES: InfrastructureType[] = [
 ]
 
 const App: React.FC = () => {
-  const [infrastructure, setInfrastructure] = useState<Infrastructure[]>(MOCK_INFRASTRUCTURE)
+  const infrastructure = MOCK_INFRASTRUCTURE
   const [selectedInfra, setSelectedInfra] = useState<Infrastructure | null>(MOCK_INFRASTRUCTURE[0])
 
   const [simForm, setSimForm] = useState<ImpactSimulationRequest>({
@@ -136,20 +136,21 @@ const App: React.FC = () => {
   const [simResult, setSimResult] = useState<ImpactSimulationResult | null>(null)
   const [isSimulating, setIsSimulating] = useState(false)
 
-  function handleSimInputChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) {
-    const { name, value } = e.target
+  const handleSimInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      const { name, value } = e.target
 
-    if (name === "infra_type") {
-      setSimForm(prev => ({ ...prev, infra_type: value as InfrastructureType }))
-      return
-    }
+      if (name === "infra_type") {
+        setSimForm(prev => ({ ...prev, infra_type: value as InfrastructureType }))
+        return
+      }
 
-    setSimForm(prev => ({ ...prev, [name]: Number(value) }))
-  }
+      setSimForm(prev => ({ ...prev, [name]: Number(value) }))
+    },
+    []
+  )
 
-  async function runSimulation() {
+  const runSimulation = useCallback(async () => {
     setIsSimulating(true)
 
     const density = infrastructure.length
@@ -174,17 +175,24 @@ const App: React.FC = () => {
     })
 
     setIsSimulating(false)
-  }
+  }, [infrastructure.length])
 
-  const avgScore =
-    infrastructure.reduce((sum, i) => sum + i.impact_score, 0) /
-    infrastructure.length
+  const { avgScore, criticalCount, highOrCritical, sortedInfrastructure } = useMemo(() => {
+    const total = infrastructure.length
+    const avg = infrastructure.reduce((sum, item) => sum + item.impact_score, 0) / total
+    const critical = infrastructure.filter(item => item.impact_level === "CRITICAL").length
+    const highCritical = infrastructure.filter(item =>
+      ["HIGH", "CRITICAL"].includes(item.impact_level)
+    ).length
+    const sorted = infrastructure.slice().sort((a, b) => b.impact_score - a.impact_score)
 
-  const criticalCount = infrastructure.filter(i => i.impact_level === "CRITICAL").length
-
-  const highOrCritical = infrastructure.filter(i =>
-    ["HIGH", "CRITICAL"].includes(i.impact_level)
-  ).length
+    return {
+      avgScore: avg,
+      criticalCount: critical,
+      highOrCritical: highCritical,
+      sortedInfrastructure: sorted,
+    }
+  }, [infrastructure])
 
   return (
     <div
@@ -263,7 +271,7 @@ const App: React.FC = () => {
           }}
         >
           <PortfolioSection
-            data={infrastructure}
+            data={sortedInfrastructure}
             selected={selectedInfra}
             select={setSelectedInfra}
           />
@@ -282,131 +290,133 @@ const App: React.FC = () => {
   )
 }
 
-const MetricRow = ({
-  total,
-  avg,
-  highCritical,
-  critical,
-}: {
-  total: number
-  avg: number
-  highCritical: number
-  critical: number
-}) => (
-  <section
-    style={{
-      display: "grid",
-      gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-      gap: 16,
-      marginBottom: 24,
-    }}
-  >
-    <MetricCard label="Total assets tracked" value={String(total)} subtitle="Across systems" />
-    <MetricCard
-      label="Average impact score"
-      value={avg.toFixed(1)}
-      subtitle="0-100 Ecological impact"
-    />
-    <MetricCard
-      label="High or critical assets"
-      value={`${highCritical} (${critical} critical)`}
-      subtitle="Priority review"
-    />
-  </section>
-)
-
-const MetricCard = ({
-  label,
-  value,
-  subtitle,
-}: {
-  label: string
-  value: string
-  subtitle: string
-}) => (
-  <div
-    style={{
-      padding: 16,
-      borderRadius: 12,
-      border: "1px solid rgba(148,163,184,0.3)",
-      background: "rgba(15,23,42,0.9)",
-    }}
-  >
-    <div style={{ fontSize: 13, color: "#9ca3af" }}>{label}</div>
-    <div style={{ fontSize: 28, fontWeight: 600, margin: "6px 0" }}>{value}</div>
-    <div style={{ fontSize: 11, color: "#6b7280" }}>{subtitle}</div>
-  </div>
-)
-
-const PortfolioSection = ({
-  data,
-  selected,
-  select,
-}: {
-  data: Infrastructure[]
-  selected: Infrastructure | null
-  select: (x: Infrastructure) => void
-}) => {
-  return (
+const MetricRow = memo(
+  ({
+    total,
+    avg,
+    highCritical,
+    critical,
+  }: {
+    total: number
+    avg: number
+    highCritical: number
+    critical: number
+  }) => (
     <section
       style={{
-        background: "rgba(15,23,42,0.9)",
-        borderRadius: 16,
-        border: "1px solid rgba(148,163,184,0.35)",
-        padding: 16,
+        display: "grid",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        gap: 16,
+        marginBottom: 24,
       }}
     >
-      <h2
-        style={{
-          fontSize: 14,
-          fontWeight: 600,
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-          color: "#9ca3af",
-          marginBottom: 8,
-        }}
-      >
-        Infrastructure Portfolio
-      </h2>
+      <MetricCard label="Total assets tracked" value={String(total)} subtitle="Across systems" />
+      <MetricCard
+        label="Average impact score"
+        value={avg.toFixed(1)}
+        subtitle="0-100 Ecological impact"
+      />
+      <MetricCard
+        label="High or critical assets"
+        value={`${highCritical} (${critical} critical)`}
+        subtitle="Priority review"
+      />
+    </section>
+  )
+)
 
-      <div
+const MetricCard = memo(
+  ({
+    label,
+    value,
+    subtitle,
+  }: {
+    label: string
+    value: string
+    subtitle: string
+  }) => (
+    <div
+      style={{
+        padding: 16,
+        borderRadius: 12,
+        border: "1px solid rgba(148,163,184,0.3)",
+        background: "rgba(15,23,42,0.9)",
+      }}
+    >
+      <div style={{ fontSize: 13, color: "#9ca3af" }}>{label}</div>
+      <div style={{ fontSize: 28, fontWeight: 600, margin: "6px 0" }}>{value}</div>
+      <div style={{ fontSize: 11, color: "#6b7280" }}>{subtitle}</div>
+    </div>
+  )
+)
+
+const PortfolioSection = memo(
+  ({
+    data,
+    selected,
+    select,
+  }: {
+    data: Infrastructure[]
+    selected: Infrastructure | null
+    select: (x: Infrastructure) => void
+  }) => {
+    return (
+      <section
         style={{
-          borderRadius: 12,
-          border: "1px solid rgba(55,65,81,0.9)",
-          overflow: "hidden",
+          background: "rgba(15,23,42,0.9)",
+          borderRadius: 16,
+          border: "1px solid rgba(148,163,184,0.35)",
+          padding: 16,
         }}
       >
-        <table
+        <h2
           style={{
-            width: "100%",
-            borderCollapse: "collapse",
-            fontSize: 12,
+            fontSize: 14,
+            fontWeight: 600,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            color: "#9ca3af",
+            marginBottom: 8,
           }}
         >
-          <thead
+          Infrastructure Portfolio
+        </h2>
+
+        <div
+          style={{
+            borderRadius: 12,
+            border: "1px solid rgba(55,65,81,0.9)",
+            overflow: "hidden",
+          }}
+        >
+          <table
             style={{
-              background: "linear-gradient(to right, #020617 0%, #020617 40%, #0b1120 100%)",
-              textTransform: "uppercase",
-              letterSpacing: "0.14em",
-              fontSize: 10,
-              color: "#6b7280",
+              width: "100%",
+              borderCollapse: "collapse",
+              fontSize: 12,
             }}
           >
-            <tr>
-              <th style={thStyle}>Asset</th>
-              <th style={thStyle}>Type</th>
-              <th style={thStyle}>River</th>
-              <th style={thStyle}>Commissioned</th>
-              <th style={thStyle}>Impact</th>
-              <th style={thStyle}>Score</th>
-            </tr>
-          </thead>
+            <thead
+              style={{
+                background: "linear-gradient(to right, #020617 0%, #020617 40%, #0b1120 100%)",
+                textTransform: "uppercase",
+                letterSpacing: "0.14em",
+                fontSize: 10,
+                color: "#6b7280",
+              }}
+            >
+              <tr>
+                <th style={thStyle}>Asset</th>
+                <th style={thStyle}>Type</th>
+                <th style={thStyle}>River</th>
+                <th style={thStyle}>Commissioned</th>
+                <th style={thStyle}>Impact</th>
+                <th style={thStyle}>Score</th>
+              </tr>
+            </thead>
 
-          <tbody>
-            {data
-              .slice()
-              .sort((a, b) => b.impact_score - a.impact_score)
-              .map(item => (
+            <tbody>
+              {data.map(item => (
                 <tr
                   key={item.id}
                   onClick={() => select(item)}
@@ -443,232 +453,235 @@ const PortfolioSection = ({
                   <td style={tdStyle}>{item.impact_score.toFixed(1)}</td>
                 </tr>
               ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )
+  }
+)
 
-const SimulationSection = ({
-  simForm,
-  change,
-  run,
-  simResult,
-  isSimulating,
-  selectedInfra,
-}: {
-  simForm: ImpactSimulationRequest
-  change: any
-  run: any
-  simResult: ImpactSimulationResult | null
-  isSimulating: boolean
-  selectedInfra: Infrastructure | null
-}) => {
-  return (
-    <section
-      style={{
-        display: "grid",
-        gridTemplateRows: "minmax(0, 1.1fr) minmax(0, 1.1fr)",
-        gap: 12,
-      }}
-    >
-      <div
+const SimulationSection = memo(
+  ({
+    simForm,
+    change,
+    run,
+    simResult,
+    isSimulating,
+    selectedInfra,
+  }: {
+    simForm: ImpactSimulationRequest
+    change: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void
+    run: () => Promise<void>
+    simResult: ImpactSimulationResult | null
+    isSimulating: boolean
+    selectedInfra: Infrastructure | null
+  }) => {
+    return (
+      <section
         style={{
-          background: "rgba(15,23,42,0.9)",
-          borderRadius: 16,
-          border: "1px solid rgba(148,163,184,0.35)",
-          padding: 14,
+          display: "grid",
+          gridTemplateRows: "minmax(0, 1.1fr) minmax(0, 1.1fr)",
+          gap: 12,
         }}
       >
-        {selectedInfra && (
-          <>
-            <h2
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                textTransform: "uppercase",
-                letterSpacing: "0.12em",
-                color: "#9ca3af",
-                marginBottom: 6,
-              }}
-            >
-              Asset Detail
-            </h2>
-            <div style={{ fontSize: 12 }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{selectedInfra.name}</div>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: "#9ca3af",
-                  marginTop: 2,
-                  marginBottom: 8,
-                }}
-              >
-                {infraTypeLabel(selectedInfra.infra_type)} on {selectedInfra.river_name}
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      <div
-        style={{
-          background: "rgba(15,23,42,0.9)",
-          borderRadius: 16,
-          border: "1px solid rgba(56,189,248,0.5)",
-          padding: 14,
-        }}
-      >
-        <h2
+        <div
           style={{
-            fontSize: 13,
-            fontWeight: 600,
-            textTransform: "uppercase",
-            letterSpacing: "0.12em",
-            color: "#38bdf8",
-            marginBottom: 4,
+            background: "rgba(15,23,42,0.9)",
+            borderRadius: 16,
+            border: "1px solid rgba(148,163,184,0.35)",
+            padding: 14,
           }}
         >
-          New Project Impact Simulator
-        </h2>
+          {selectedInfra && (
+            <>
+              <h2
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.12em",
+                  color: "#9ca3af",
+                  marginBottom: 6,
+                }}
+              >
+                Asset Detail
+              </h2>
+              <div style={{ fontSize: 12 }}>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>{selectedInfra.name}</div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#9ca3af",
+                    marginTop: 2,
+                    marginBottom: 8,
+                  }}
+                >
+                  {infraTypeLabel(selectedInfra.infra_type)} on {selectedInfra.river_name}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
 
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: 8,
-            fontSize: 11,
-            marginBottom: 8,
+            background: "rgba(15,23,42,0.9)",
+            borderRadius: 16,
+            border: "1px solid rgba(56,189,248,0.5)",
+            padding: 14,
           }}
         >
-          <LabeledInput label="Latitude" name="lat" type="number" value={simForm.lat} onChange={change} />
-          <LabeledInput label="Longitude" name="lon" type="number" value={simForm.lon} onChange={change} />
-          <LabeledSelect label="Type" name="infra_type" value={simForm.infra_type} onChange={change} options={INFRA_TYPES} getLabel={infraTypeLabel} />
-          <LabeledInput label="River width" name="river_width" type="number" value={simForm.river_width} onChange={change} />
-          <LabeledInput label="Dist wildlife" name="distance_to_wildlife" type="number" value={simForm.distance_to_wildlife} onChange={change} />
-          <LabeledInput label="Footprint" name="footprint_area" type="number" value={simForm.footprint_area} onChange={change} />
-        </div>
-
-        <button
-          onClick={run}
-          disabled={isSimulating}
-          style={{
-            padding: "6px 10px",
-            fontSize: 12,
-            borderRadius: 999,
-            border: "1px solid rgba(56,189,248,0.8)",
-            background: "linear-gradient(to right, #0ea5e9, #22d3ee, #38bdf8)",
-            color: "#0b1120",
-            fontWeight: 600,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-            cursor: isSimulating ? "wait" : "pointer",
-            opacity: isSimulating ? 0.7 : 1,
-            marginBottom: 8,
-          }}
-        >
-          {isSimulating ? "Running..." : "Run impact simulation"}
-        </button>
-
-        {simResult && (
-          <div
+          <h2
             style={{
-              marginTop: 8,
-              paddingTop: 8,
-              borderTop: "1px solid rgba(55,65,81,0.9)",
-              fontSize: 12,
+              fontSize: 13,
+              fontWeight: 600,
+              textTransform: "uppercase",
+              letterSpacing: "0.12em",
+              color: "#38bdf8",
+              marginBottom: 4,
             }}
           >
-            <div style={{ marginBottom: 4, fontWeight: 500 }}>Simulation output</div>
-            <ImpactPill level={simResult.impact_level} />
-            <div>Score: {simResult.impact_score.toFixed(1)}</div>
+            New Project Impact Simulator
+          </h2>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              gap: 8,
+              fontSize: 11,
+              marginBottom: 8,
+            }}
+          >
+            <LabeledInput label="Latitude" name="lat" type="number" value={simForm.lat} onChange={change} />
+            <LabeledInput label="Longitude" name="lon" type="number" value={simForm.lon} onChange={change} />
+            <LabeledSelect label="Type" name="infra_type" value={simForm.infra_type} onChange={change} options={INFRA_TYPES} getLabel={infraTypeLabel} />
+            <LabeledInput label="River width" name="river_width" type="number" value={simForm.river_width} onChange={change} />
+            <LabeledInput label="Dist wildlife" name="distance_to_wildlife" type="number" value={simForm.distance_to_wildlife} onChange={change} />
+            <LabeledInput label="Footprint" name="footprint_area" type="number" value={simForm.footprint_area} onChange={change} />
           </div>
-        )}
-      </div>
-    </section>
+
+          <button
+            onClick={run}
+            disabled={isSimulating}
+            style={{
+              padding: "6px 10px",
+              fontSize: 12,
+              borderRadius: 999,
+              border: "1px solid rgba(56,189,248,0.8)",
+              background: "linear-gradient(to right, #0ea5e9, #22d3ee, #38bdf8)",
+              color: "#0b1120",
+              fontWeight: 600,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              cursor: isSimulating ? "wait" : "pointer",
+              opacity: isSimulating ? 0.7 : 1,
+              marginBottom: 8,
+            }}
+          >
+            {isSimulating ? "Running..." : "Run impact simulation"}
+          </button>
+
+          {simResult && (
+            <div
+              style={{
+                marginTop: 8,
+                paddingTop: 8,
+                borderTop: "1px solid rgba(55,65,81,0.9)",
+                fontSize: 12,
+              }}
+            >
+              <div style={{ marginBottom: 4, fontWeight: 500 }}>Simulation output</div>
+              <ImpactPill level={simResult.impact_level} />
+              <div>Score: {simResult.impact_score.toFixed(1)}</div>
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
+)
+
+const LabeledInput = memo(
+  ({
+    label,
+    ...inputProps
+  }: {
+    label: string
+  } & React.InputHTMLAttributes<HTMLInputElement>) => (
+    <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span
+        style={{
+          fontSize: 10,
+          textTransform: "uppercase",
+          letterSpacing: "0.12em",
+          color: "#9ca3af",
+        }}
+      >
+        {label}
+      </span>
+      <input
+        {...inputProps}
+        style={{
+          fontSize: 11,
+          padding: "5px 7px",
+          borderRadius: 8,
+          border: "1px solid rgba(55,65,81,0.9)",
+          backgroundColor: "#020617",
+          color: "#e5e7eb",
+          outline: "none",
+        }}
+      />
+    </label>
   )
-}
-
-const LabeledInput = ({
-  label,
-  ...inputProps
-}: {
-  label: string
-} & React.InputHTMLAttributes<HTMLInputElement>) => (
-  <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-    <span
-      style={{
-        fontSize: 10,
-        textTransform: "uppercase",
-        letterSpacing: "0.12em",
-        color: "#9ca3af",
-      }}
-    >
-      {label}
-    </span>
-    <input
-      {...inputProps}
-      style={{
-        fontSize: 11,
-        padding: "5px 7px",
-        borderRadius: 8,
-        border: "1px solid rgba(55,65,81,0.9)",
-        backgroundColor: "#020617",
-        color: "#e5e7eb",
-        outline: "none",
-      }}
-    />
-  </label>
 )
 
-const LabeledSelect = ({
-  label,
-  options,
-  getLabel,
-  ...selectProps
-}: {
-  label: string
-  options: InfrastructureType[]
-  getLabel: (t: InfrastructureType) => string
-} & React.SelectHTMLAttributes<HTMLSelectElement>) => (
-  <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-    <span
-      style={{
-        fontSize: 10,
-        textTransform: "uppercase",
-        letterSpacing: "0.12em",
-        color: "#9ca3af",
-      }}
-    >
-      {label}
-    </span>
-    <select
-      {...selectProps}
-      style={{
-        fontSize: 11,
-        padding: "5px 7px",
-        borderRadius: 8,
-        border: "1px solid rgba(55,65,81,0.9)",
-        backgroundColor: "#020617",
-        color: "#e5e7eb",
-        outline: "none",
-      }}
-    >
-      {options.map(opt => (
-        <option key={opt} value={opt}>
-          {getLabel(opt)}
-        </option>
-      ))}
-    </select>
-  </label>
+const LabeledSelect = memo(
+  ({
+    label,
+    options,
+    getLabel,
+    ...selectProps
+  }: {
+    label: string
+    options: InfrastructureType[]
+    getLabel: (t: InfrastructureType) => string
+  } & React.SelectHTMLAttributes<HTMLSelectElement>) => (
+    <label style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span
+        style={{
+          fontSize: 10,
+          textTransform: "uppercase",
+          letterSpacing: "0.12em",
+          color: "#9ca3af",
+        }}
+      >
+        {label}
+      </span>
+      <select
+        {...selectProps}
+        style={{
+          fontSize: 11,
+          padding: "5px 7px",
+          borderRadius: 8,
+          border: "1px solid rgba(55,65,81,0.9)",
+          backgroundColor: "#020617",
+          color: "#e5e7eb",
+          outline: "none",
+        }}
+      >
+        {options.map(opt => (
+          <option key={opt} value={opt}>
+            {getLabel(opt)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 )
 
-const ImpactPill = ({
-  level,
-}: {
-  level: ImpactLevel
-}) => {
+const ImpactPill = memo(({ level }: { level: ImpactLevel }) => {
   const color = impactLevelColor(level)
   return (
     <span
@@ -695,7 +708,7 @@ const ImpactPill = ({
       <span>{level}</span>
     </span>
   )
-}
+})
 
 const thStyle: React.CSSProperties = {
   textAlign: "left",

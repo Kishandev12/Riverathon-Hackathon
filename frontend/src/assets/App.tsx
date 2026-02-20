@@ -121,7 +121,7 @@ const INFRA_TYPES: InfrastructureType[] = [
 ]
 
 const App: React.FC = () => {
-  const [infrastructure, setInfrastructure] =
+  const [infrastructure] =
     useState<Infrastructure[]>(MOCK_INFRASTRUCTURE)
   const [selectedInfra, setSelectedInfra] = useState<Infrastructure | null>(
     MOCK_INFRASTRUCTURE[0]
@@ -206,7 +206,7 @@ const App: React.FC = () => {
       }
 
       setSimResult(result)
-    } catch (e) {
+    } catch {
       setError("Simulation failed. Check backend API wiring.")
     } finally {
       setIsSimulating(false)
